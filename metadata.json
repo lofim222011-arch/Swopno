@@ -1,0 +1,6 @@
+{
+  "name": "স্বপ্ন ইভেন্ট",
+  "description": "স্বপ্ন ইভেন্ট ম্যানেজমেন্ট - আপনার প্রতিটি আয়োজন, আমাদের স্বপ্নের ছোঁয়ায়।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,246 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile stored in Firestore",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "name": { "type": "string", "description": "User full name" },
+        "email": { "type": "string", "description": "User email address" },
+        "role": { "type": "string", "enum": ["customer", "admin"] },
+        "photoUrl": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "name", "email", "role", "createdAt", "updatedAt"]
+    },
+    "FavoriteItem": {
+      "title": "FavoriteItem",
+      "description": "User saved favorite event, category, or package",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["CATEGORY", "PACKAGE", "EVENT"] },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "price": { "type": "integer" },
+        "imageKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "itemType", "title", "subtitle", "price", "imageKey", "createdAt", "updatedAt"]
+    },
+    "EventCategory": {
+      "title": "EventCategory",
+      "description": "Bengali event category with starting price and description",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "startingPrice": { "type": "integer" },
+        "imageKey": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "displayOrder": { "type": "integer" },
+        "popular": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "startingPrice", "imageKey", "displayOrder", "active", "createdAt", "updatedAt"]
+    },
+    "EventPackage": {
+      "title": "EventPackage",
+      "description": "Event management package with pricing and included features",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "integer" },
+        "guestCapacity": { "type": "string" },
+        "features": { "type": "array" },
+        "imageKey": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "badgeText": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "categoryName", "name", "description", "price", "guestCapacity", "features", "imageKey", "featured", "active", "createdAt", "updatedAt"]
+    },
+    "EventItem": {
+      "title": "EventItem",
+      "description": "Upcoming or featured showcase event",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "eventDate": { "type": "string" },
+        "venue": { "type": "string" },
+        "description": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "startingPrice": { "type": "integer" },
+        "upcoming": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "categoryId", "categoryName", "eventDate", "venue", "description", "imageKey", "upcoming", "active", "createdAt", "updatedAt"]
+    },
+    "SpecialOffer": {
+      "title": "SpecialOffer",
+      "description": "Promotional discount offer managed by admins",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "discountPercent": { "type": "integer" },
+        "promoCode": { "type": "string" },
+        "validUntil": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "discountPercent", "promoCode", "validUntil", "active", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Customer event booking record with customization and status tracking",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userPhone": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "packageId": { "type": "string" },
+        "packageName": { "type": "string" },
+        "eventDate": { "type": "string" },
+        "eventTime": { "type": "string" },
+        "location": { "type": "string" },
+        "guestCount": { "type": "integer" },
+        "totalAmount": { "type": "integer" },
+        "decorationPreference": { "type": "string" },
+        "cateringPreference": { "type": "string" },
+        "photographyOption": { "type": "string" },
+        "lightingSoundOption": { "type": "string" },
+        "notes": { "type": "string" },
+        "promoCode": { "type": "string" },
+        "discountAmount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "PAYMENT_PENDING", "PAID", "COMPLETED", "CANCELLED"] },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PENDING", "PAID", "FAILED", "CANCELLED"] },
+        "cancelReason": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "transactionId": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "userEmail", "categoryId", "categoryName", "packageId", "packageName", "eventDate", "eventTime", "location", "guestCount", "totalAmount", "status", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "SSLCOMMERZ payment transaction record linked to booking",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string" },
+        "userId": { "type": "string" },
+        "amount": { "type": "integer" },
+        "currency": { "type": "string" },
+        "gateway": { "type": "string" },
+        "channel": { "type": "string" },
+        "transactionId": { "type": "string" },
+        "status": { "type": "string", "enum": ["INITIATED", "VALIDATED", "PAID", "FAILED", "CANCELLED"] },
+        "sandboxMode": { "type": "boolean" },
+        "validationId": { "type": "string" },
+        "gatewayMessage": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "userId", "amount", "currency", "gateway", "channel", "transactionId", "status", "sandboxMode", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Booking and promotional notification for a specific user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["BOOKING", "PAYMENT", "OFFER", "ADMIN"] },
+        "read": { "type": "boolean" },
+        "bookingId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "type", "read", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator role registry",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document"
+    },
+    "/users/{userId}/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/FavoriteItem" },
+      "description": "User favorite items subcollection"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/EventCategory" },
+      "description": "Event categories catalog"
+    },
+    "/packages/{packageId}": {
+      "schema": { "$ref": "#/entities/EventPackage" },
+      "description": "Event packages catalog"
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/EventItem" },
+      "description": "Upcoming and showcase events"
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/SpecialOffer" },
+      "description": "Special promotional offers"
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Event bookings"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "SSLCOMMERZ payment records"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User notifications"
+    },
+    "/admin_users/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin RBAC registry"
+    }
+  }
+}
