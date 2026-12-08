@@ -71,14 +71,17 @@ import com.example.data.remote.PaymentBackendConfig
 import com.example.ui.theme.ChampagneBright
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.EmeraldDeepest
+import com.example.ui.theme.EmeraldVelvet
 import com.example.ui.theme.GlassBorderLight
 import com.example.ui.theme.GlassEmptyState
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidPrimaryButton
 import com.example.ui.theme.LiquidSecondaryButton
+import com.example.ui.theme.LocalSwopnoDarkTheme
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusInfo
 import com.example.ui.theme.StatusPillBadge
+import com.example.ui.theme.StatusRefund
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
 import com.example.ui.theme.TextPrimaryLight
@@ -914,14 +917,19 @@ fun PaymentHistoryScreen(
                         "PAID", "VALIDATED" -> "সম্পন্ন"
                         "FAILED" -> "ব্যর্থ"
                         "CANCELLED" -> "বাতিল"
+                        "REFUND_REQUESTED" -> "রিফান্ড অনুরোধকৃত"
+                        "REFUNDED" -> "রিফান্ড সম্পন্ন"
                         else -> "প্রক্রিয়াধীন"
                     }
                     val statusColor = when (pay.status) {
                         "PAID", "VALIDATED" -> StatusSuccess
                         "FAILED", "CANCELLED" -> StatusDanger
+                        "REFUND_REQUESTED", "REFUNDED" -> StatusRefund
                         else -> StatusWarning
                     }
                     val matchingBooking = bookings.firstOrNull { it.id == pay.bookingId }
+                    val isDark = LocalSwopnoDarkTheme.current
+                    val accentColor = if (isDark) ChampagneBright else EmeraldVelvet
 
                     LiquidGlassCard {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -933,25 +941,25 @@ fun PaymentHistoryScreen(
                                 Text(
                                     text = "${pay.channel} • ${BengaliFormatters.formatTaka(pay.amount)}",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = ChampagneBright
+                                    color = accentColor
                                 )
                                 StatusPillBadge(text = statusLabel, color = statusColor)
                             }
                             Text(
                                 text = "লেনদেন আইডি: ${pay.transactionId}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextPrimaryLight
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "বুকিং #${pay.bookingId.takeLast(8)} • ${if (pay.sandboxMode) "স্যান্ডবক্স" else "লাইভ"}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondaryLight
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             pay.gatewayMessage?.takeIf { it.isNotBlank() }?.let { msg ->
                                 Text(
                                     text = msg,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondaryLight
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             if ((pay.status == "PAID" || pay.status == "VALIDATED") && matchingBooking != null) {
@@ -961,7 +969,10 @@ fun PaymentHistoryScreen(
                                     onClick = { onOpenReceipt(matchingBooking.id) },
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                            } else if (matchingBooking != null && matchingBooking.paymentStatusEnum != PaymentStatus.PAID &&
+                            } else if (matchingBooking != null &&
+                                matchingBooking.paymentStatusEnum != PaymentStatus.PAID &&
+                                matchingBooking.paymentStatusEnum != PaymentStatus.REFUNDED &&
+                                matchingBooking.paymentStatusEnum != PaymentStatus.REFUND_REQUESTED &&
                                 matchingBooking.bookingStatusEnum != BookingStatus.CANCELLED
                             ) {
                                 LiquidSecondaryButton(
@@ -989,7 +1000,7 @@ private fun PaymentSummaryChip(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(EmeraldDeepest.copy(alpha = 0.55f))
+            .background(EmeraldDeepest.copy(alpha = 0.72f))
             .border(1.dp, color.copy(alpha = 0.38f), RoundedCornerShape(14.dp))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)

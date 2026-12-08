@@ -31,7 +31,9 @@ enum class PaymentStatus {
     PENDING,
     PAID,
     FAILED,
-    CANCELLED;
+    CANCELLED,
+    REFUND_REQUESTED,
+    REFUNDED;
 
     companion object {
         fun safeValueOf(raw: String?): PaymentStatus =
@@ -47,6 +49,31 @@ enum class SslCommerzChannel(val displayName: String, val subtitle: String) {
     MASTERCARD("Mastercard", "ডেবিট ও ক্রেডিট কার্ড"),
     INTERNET_BANKING("ইন্টারনেট ব্যাংকিং", "অনলাইন ব্যাংক ট্রান্সফার")
 }
+
+data class PopularService(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val serviceTag: String,
+    val imageKey: String
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PromoBanner(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val badgeText: String = "",
+    val imageKey: String = "img_hero_wedding",
+    val imageUrl: String? = null,
+    val categoryId: String? = null,
+    val promoCode: String? = null,
+    val displayOrder: Int = 0,
+    val active: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -175,6 +202,8 @@ data class Booking(
     val status: String = BookingStatus.PENDING.name,
     val paymentStatus: String = PaymentStatus.UNPAID.name,
     val cancelReason: String? = null,
+    val refundStatus: String? = null,
+    val refundReason: String? = null,
     val receiptNumber: String? = null,
     val transactionId: String? = null,
     val paymentMethod: String? = null,
@@ -204,6 +233,7 @@ data class PaymentRecord(
     val validationId: String? = null,
     val gatewayMessage: String? = null,
     val receiptNumber: String? = null,
+    val refundReason: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

@@ -433,4 +433,71 @@ object SwopnoCatalogDefaults {
         "বেসিক হল সাউন্ড ও স্পটলাইট",
         "আলাদা সাউন্ড ও লাইটিং প্রয়োজন নেই"
     )
+
+    val banners: List<PromoBanner> = listOf(
+        PromoBanner(
+            id = "bnr_royal_wedding",
+            title = "রাজকীয় এমেরাল্ড ও গোল্ড বিবাহ",
+            subtitle = "নতুন মৌসুমের প্রিমিয়াম বিবাহ মঞ্চ ও ফুলের সজ্জায় ১৫% পর্যন্ত বিশেষ ছাড়!",
+            badgeText = "সিগনেচার কালেকশন",
+            imageKey = "img_hero_wedding",
+            categoryId = "cat_wedding",
+            promoCode = "SWOPNO15",
+            displayOrder = 1,
+            active = true
+        ),
+        PromoBanner(
+            id = "bnr_holud_festival",
+            title = "স্বপ্নময় গাঁদা ও আল্পনা গায়ে হলুদ",
+            subtitle = "সাজানো ডালা, লাইভ ঢোল ও প্রাণবন্ত স্টেজ ডেকোরেশন মাত্র ৳৬৫,০০০ থেকে।",
+            badgeText = "বেস্টসেলার",
+            imageKey = "img_cat_holud",
+            categoryId = "cat_holud",
+            promoCode = "HOLUD10",
+            displayOrder = 2,
+            active = true
+        ),
+        PromoBanner(
+            id = "bnr_corporate_gala",
+            title = "এক্সিকিউটিভ কর্পোরেট গালা ও সামিট",
+            subtitle = "এলইডি ওয়াল, লাইন অ্যারে সাউন্ড ও পূর্ণাঙ্গ ব্র্যান্ড প্রোডাকশন।",
+            badgeText = "কর্পোরেট প্রো",
+            imageKey = "img_cat_corporate",
+            categoryId = "cat_corporate",
+            promoCode = "CORP12",
+            displayOrder = 3,
+            active = true
+        )
+    )
+
+    val popularServices: List<PopularService> = listOf(
+        PopularService(
+            id = "srv_decor",
+            title = "মঞ্চ ডেকোরেশন",
+            subtitle = "তাজা ফুল ও লাক্সারি থিম",
+            serviceTag = "এমেরাল্ড ও শ্যাম্পেইন গোল্ড লাক্সারি থিম",
+            imageKey = "img_hero_wedding"
+        ),
+        PopularService(
+            id = "srv_catering",
+            title = "সাহেবি কেটারিং",
+            subtitle = "কাচ্চি, কাবাব ও ফিউশন ভোজ",
+            serviceTag = "সাহেবি কাচ্চি ও কাবাব প্রিমিয়াম বাফে",
+            imageKey = "img_cat_holud"
+        ),
+        PopularService(
+            id = "srv_photo",
+            title = "সিনেমাটোগ্রাফি",
+            subtitle = "ড্রোন ও ক্যান্ডিড শুট",
+            serviceTag = "সিনেমাটোগ্রাফি + ড্রোন + ক্যান্ডিড ফটোগ্রাফি",
+            imageKey = "img_cat_celebration"
+        ),
+        PopularService(
+            id = "srv_sound",
+            title = "লাইটিং ও সাউন্ড",
+            subtitle = "ডিএমএক্স ও কনসার্ট গ্রেড",
+            serviceTag = "কনসার্ট-গ্রেড সাউন্ড ও ডিএমএক্স অ্যাম্বিয়েন্ট লাইটিং",
+            imageKey = "img_cat_corporate"
+        )
+    )
 }

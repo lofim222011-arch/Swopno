@@ -35,11 +35,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.example.data.model.EventPackage
 import com.example.ui.theme.ChampagneBright
 import com.example.ui.theme.ChampagneGold
@@ -59,9 +62,16 @@ fun SwopnoEventImage(
     modifier: Modifier = Modifier
 ) {
     val fallbackRes = BengaliFormatters.resolveDrawableRes(imageKey)
+    val context = LocalContext.current
     if (!imageUrl.isNullOrBlank()) {
+        val request = ImageRequest.Builder(context)
+            .data(imageUrl)
+            .crossfade(true)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .build()
         AsyncImage(
-            model = imageUrl,
+            model = request,
             contentDescription = contentDescription,
             placeholder = painterResource(id = fallbackRes),
             error = painterResource(id = fallbackRes),
@@ -86,18 +96,20 @@ fun PackageGlassCard(
     onToggleFavorite: () -> Unit,
     onToggleCompare: () -> Unit,
     onBookClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPreviewClick: (() -> Unit)? = null
 ) {
     LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
         elevated = pkg.featured,
+        onClick = onPreviewClick,
         contentPadding = PaddingValues(0.dp)
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(155.dp)
+                    .height(162.dp)
             ) {
                 SwopnoEventImage(
                     imageKey = pkg.imageKey,
@@ -112,7 +124,7 @@ fun PackageGlassCard(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Black.copy(alpha = 0.12f),
-                                    EmeraldDeepest.copy(alpha = 0.88f)
+                                    EmeraldDeepest.copy(alpha = 0.90f)
                                 )
                             )
                         )
@@ -225,7 +237,7 @@ fun PackageGlassCard(
                 Text(
                     text = pkg.description,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondaryLight,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -234,7 +246,7 @@ fun PackageGlassCard(
                     Text(
                         text = "• $feat",
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimaryLight.copy(alpha = 0.9f),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

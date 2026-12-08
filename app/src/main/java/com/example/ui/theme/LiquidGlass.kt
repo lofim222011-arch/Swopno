@@ -1,10 +1,16 @@
 package com.example.ui.theme
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,45 +68,70 @@ fun LiquidGlassBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val bgTop = MaterialTheme.colorScheme.background
-    val bgMid = EmeraldDeep
-    val glowEmerald = EmeraldSoft.copy(alpha = 0.28f)
-    val glowGold = ChampagneGold.copy(alpha = 0.14f)
+    val isDark = LocalSwopnoDarkTheme.current
+    val infiniteTransition = rememberInfiniteTransition(label = "ambient_glow")
+    val ambientShift by infiniteTransition.animateFloat(
+        initialValue = -0.06f,
+        targetValue = 0.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambient_shift"
+    )
+
+    val bgStops = if (isDark) {
+        listOf(ObsidianDeepest, EmeraldDeepest, ObsidianNight, EmeraldDeep.copy(alpha = 0.92f))
+    } else {
+        listOf(IvoryBackground, Color(0xFFEDE8DC), IvoryBackground)
+    }
+    val glowEmerald = if (isDark) EmeraldVelvet.copy(alpha = 0.34f) else EmeraldSoft.copy(alpha = 0.10f)
+    val glowGold = ChampagneGold.copy(alpha = if (isDark) 0.16f else 0.12f)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(bgTop, bgMid, EmeraldDeepest)
-                )
-            )
+            .background(Brush.verticalGradient(colors = bgStops))
             .drawBehind {
+                val goldCenter = Offset(
+                    x = size.width * (0.84f + ambientShift),
+                    y = size.height * (0.09f - ambientShift * 0.4f)
+                )
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(glowGold, Color.Transparent),
-                        center = Offset(size.width * 0.85f, size.height * 0.08f),
-                        radius = size.width * 0.72f
+                        center = goldCenter,
+                        radius = size.width * 0.78f
                     ),
-                    center = Offset(size.width * 0.85f, size.height * 0.08f),
-                    radius = size.width * 0.72f
+                    center = goldCenter,
+                    radius = size.width * 0.78f
+                )
+
+                val emeraldCenter = Offset(
+                    x = size.width * (0.14f - ambientShift * 0.7f),
+                    y = size.height * (0.38f + ambientShift)
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(glowEmerald, Color.Transparent),
-                        center = Offset(size.width * 0.12f, size.height * 0.36f),
-                        radius = size.width * 0.8f
+                        center = emeraldCenter,
+                        radius = size.width * 0.85f
                     ),
-                    center = Offset(size.width * 0.12f, size.height * 0.36f),
-                    radius = size.width * 0.8f
+                    center = emeraldCenter,
+                    radius = size.width * 0.85f
+                )
+
+                val lowerGoldCenter = Offset(
+                    x = size.width * (0.76f + ambientShift * 0.5f),
+                    y = size.height * 0.84f
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(glowGold.copy(alpha = 0.09f), Color.Transparent),
-                        center = Offset(size.width * 0.78f, size.height * 0.82f),
+                        colors = listOf(glowGold.copy(alpha = 0.10f), Color.Transparent),
+                        center = lowerGoldCenter,
                         radius = size.width * 0.65f
                     ),
-                    center = Offset(size.width * 0.78f, size.height * 0.82f),
+                    center = lowerGoldCenter,
                     radius = size.width * 0.65f
                 )
             },
@@ -117,10 +148,11 @@ fun LiquidGlassCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
+    val isDark = LocalSwopnoDarkTheme.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && isPressed) 0.975f else 1f,
+        targetValue = if (onClick != null && isPressed) 0.972f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -128,29 +160,41 @@ fun LiquidGlassCard(
         label = "glass_card_scale"
     )
 
-    val fillBrush = remember(elevated) {
+    val fillBrush = remember(elevated, isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                colors = if (elevated) {
+                    listOf(Color(0xDE0E3E30), Color(0xCF051812))
+                } else {
+                    listOf(Color(0xC2092B21), Color(0xB304140F))
+                }
+            )
+        } else {
+            Brush.linearGradient(
+                colors = if (elevated) {
+                    listOf(Color(0xF5FFFFFF), Color(0xEAF3EFE4))
+                } else {
+                    listOf(Color(0xEBFFFFFF), Color(0xDCF7F4EB))
+                }
+            )
+        }
+    }
+
+    val specularBorder = remember(elevated, isDark) {
         Brush.linearGradient(
-            colors = if (elevated) {
+            colors = if (isDark) {
                 listOf(
-                    Color(0xD4104A39),
-                    Color(0xB8072D22)
+                    ChampagneBright.copy(alpha = if (elevated) 0.55f else 0.34f),
+                    Color.White.copy(alpha = 0.12f),
+                    ChampagneGold.copy(alpha = 0.24f)
                 )
             } else {
                 listOf(
-                    Color(0xB80D3E30),
-                    Color(0x9E06251C)
+                    ChampagneGold.copy(alpha = if (elevated) 0.55f else 0.32f),
+                    EmeraldVelvet.copy(alpha = 0.14f),
+                    ChampagneMuted.copy(alpha = 0.28f)
                 )
             }
-        )
-    }
-
-    val specularBorder = remember(elevated) {
-        Brush.linearGradient(
-            colors = listOf(
-                ChampagneBright.copy(alpha = if (elevated) 0.48f else 0.32f),
-                Color.White.copy(alpha = 0.10f),
-                ChampagneGold.copy(alpha = 0.22f)
-            )
         )
     }
 
@@ -161,10 +205,10 @@ fun LiquidGlassCard(
                 scaleY = scale
             }
             .shadow(
-                elevation = if (elevated) 14.dp else 8.dp,
+                elevation = if (elevated) 16.dp else 8.dp,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.35f),
-                spotColor = ChampagneGold.copy(alpha = 0.14f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.14f),
+                spotColor = ChampagneGold.copy(alpha = if (isDark) 0.18f else 0.12f)
             )
             .clip(shape)
             .background(fillBrush)
@@ -181,6 +225,61 @@ fun LiquidGlassCard(
             .padding(contentPadding),
         content = content
     )
+}
+
+@Composable
+fun LiquidSkeletonBox(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(14.dp)
+) {
+    val transition = rememberInfiniteTransition(label = "skeleton_shimmer")
+    val shimmerX by transition.animateFloat(
+        initialValue = -300f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1300, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_x"
+    )
+    val brush = Brush.linearGradient(
+        colors = listOf(
+            EmeraldDeep.copy(alpha = 0.55f),
+            ChampagneGold.copy(alpha = 0.22f),
+            EmeraldDeep.copy(alpha = 0.55f)
+        ),
+        start = Offset(shimmerX, 0f),
+        end = Offset(shimmerX + 280f, 180f)
+    )
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(brush)
+    )
+}
+
+@Composable
+fun LiquidSkeletonCard(modifier: Modifier = Modifier) {
+    LiquidGlassCard(modifier = modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LiquidSkeletonBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp),
+                shape = RoundedCornerShape(16.dp)
+            )
+            LiquidSkeletonBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.72f)
+                    .height(18.dp)
+            )
+            LiquidSkeletonBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.45f)
+                    .height(14.dp)
+            )
+        }
+    }
 }
 
 @Composable
@@ -208,9 +307,9 @@ fun LiquidPrimaryButton(
         shape = RoundedCornerShape(18.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = ChampagneGold,
-            contentColor = EmeraldDeepest,
+            contentColor = ObsidianDeepest,
             disabledContainerColor = ChampagneGold.copy(alpha = 0.4f),
-            disabledContentColor = EmeraldDeepest.copy(alpha = 0.6f)
+            disabledContentColor = ObsidianDeepest.copy(alpha = 0.6f)
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         modifier = modifier
@@ -224,7 +323,7 @@ fun LiquidPrimaryButton(
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
-                color = EmeraldDeepest,
+                color = ObsidianDeepest,
                 strokeWidth = 2.2.dp
             )
             Spacer(Modifier.width(10.dp))
@@ -255,6 +354,7 @@ fun LiquidSecondaryButton(
     icon: ImageVector? = null,
     testTag: String? = null
 ) {
+    val isDark = LocalSwopnoDarkTheme.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -268,8 +368,8 @@ fun LiquidSecondaryButton(
         enabled = enabled,
         interactionSource = interactionSource,
         shape = RoundedCornerShape(18.dp),
-        color = Color(0x660B3B2D),
-        border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.55f)),
+        color = if (isDark) Color(0x8808281F) else EmeraldVelvet.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.58f)),
         modifier = modifier
             .minimumInteractiveComponentSize()
             .graphicsLayer {
@@ -287,7 +387,7 @@ fun LiquidSecondaryButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = ChampagneBright,
+                    tint = if (isDark) ChampagneBright else EmeraldVelvet,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -295,9 +395,60 @@ fun LiquidSecondaryButton(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
-                color = ChampagneBright,
+                color = if (isDark) ChampagneBright else EmeraldVelvet,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun LiquidFloatingQuickButton(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String? = null
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "fab_scale"
+    )
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(24.dp),
+        color = ChampagneGold,
+        contentColor = ObsidianDeepest,
+        shadowElevation = 14.dp,
+        border = BorderStroke(1.dp, ChampagneBright.copy(alpha = 0.85f)),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -318,6 +469,7 @@ fun FloatingLiquidBottomBar(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalSwopnoDarkTheme.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -331,27 +483,28 @@ fun FloatingLiquidBottomBar(
                 .widthIn(max = 580.dp)
                 .fillMaxWidth()
                 .shadow(
-                    elevation = 18.dp,
+                    elevation = 20.dp,
                     shape = barShape,
-                    ambientColor = Color.Black.copy(alpha = 0.45f),
-                    spotColor = ChampagneGold.copy(alpha = 0.18f)
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f),
+                    spotColor = ChampagneGold.copy(alpha = 0.22f)
                 )
                 .clip(barShape)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xE80D3E30),
-                            Color(0xF2052219)
-                        )
+                        colors = if (isDark) {
+                            listOf(Color(0xEE0B3328), Color(0xF504140F))
+                        } else {
+                            listOf(Color(0xF7FFFFFF), Color(0xF2F3EFE4))
+                        }
                     )
                 )
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            ChampagneBright.copy(alpha = 0.5f),
-                            Color.White.copy(alpha = 0.12f),
-                            ChampagneGold.copy(alpha = 0.3f)
+                            ChampagneBright.copy(alpha = 0.55f),
+                            Color.White.copy(alpha = 0.14f),
+                            ChampagneGold.copy(alpha = 0.34f)
                         )
                     ),
                     shape = barShape
@@ -366,12 +519,17 @@ fun FloatingLiquidBottomBar(
                 tabs.forEach { tab ->
                     val isSelected = selectedRoute == tab.route
                     val pillColor by animateColorAsState(
-                        targetValue = if (isSelected) ChampagneGold.copy(alpha = 0.22f) else Color.Transparent,
+                        targetValue = if (isSelected) ChampagneGold.copy(alpha = 0.24f) else Color.Transparent,
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                         label = "nav_pill_color"
                     )
                     val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) ChampagneBright else TextSecondaryLight.copy(alpha = 0.78f),
+                        targetValue = when {
+                            isSelected && isDark -> ChampagneBright
+                            isSelected && !isDark -> EmeraldVelvet
+                            isDark -> TextSecondaryLight.copy(alpha = 0.78f)
+                            else -> TextSecondaryDark
+                        },
                         label = "nav_icon_color"
                     )
                     val iconSize by animateDpAsState(
@@ -390,7 +548,7 @@ fun FloatingLiquidBottomBar(
                                 if (isSelected) {
                                     Modifier.border(
                                         0.75.dp,
-                                        ChampagneGold.copy(alpha = 0.45f),
+                                        ChampagneGold.copy(alpha = 0.50f),
                                         RoundedCornerShape(22.dp)
                                     )
                                 } else Modifier
@@ -439,6 +597,7 @@ fun GlassEmptyState(
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalSwopnoDarkTheme.current
     LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(24.dp)
@@ -452,13 +611,13 @@ fun GlassEmptyState(
                     .size(64.dp)
                     .clip(CircleShape)
                     .background(ChampagneGold.copy(alpha = 0.16f))
-                    .border(1.dp, ChampagneGold.copy(alpha = 0.4f), CircleShape),
+                    .border(1.dp, ChampagneGold.copy(alpha = 0.45f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = ChampagneBright,
+                    tint = if (isDark) ChampagneBright else EmeraldVelvet,
                     modifier = Modifier.size(30.dp)
                 )
             }
@@ -466,13 +625,13 @@ fun GlassEmptyState(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimaryLight
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondaryLight
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (actionLabel != null && onAction != null) {
                 Spacer(Modifier.height(16.dp))
@@ -492,7 +651,7 @@ fun StatusPillBadge(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(color.copy(alpha = 0.18f))
-            .border(0.8.dp, color.copy(alpha = 0.5f), RoundedCornerShape(50))
+            .border(0.8.dp, color.copy(alpha = 0.55f), RoundedCornerShape(50))
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
@@ -513,6 +672,7 @@ fun GlassSectionHeader(
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalSwopnoDarkTheme.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -521,7 +681,7 @@ fun GlassSectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = TextPrimaryLight,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -536,7 +696,7 @@ fun GlassSectionHeader(
                 Text(
                     text = actionText,
                     style = MaterialTheme.typography.labelLarge,
-                    color = ChampagneBright
+                    color = if (isDark) ChampagneBright else EmeraldVelvet
                 )
             }
         }

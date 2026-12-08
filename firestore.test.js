@@ -336,3 +336,98 @@ test("Favorites subcollection is isolated per user", async () => {
     bobDb.collection("users").doc(ALICE_UID).collection("favorites").get()
   );
 });
+
+test("Promotional banners access control and booking refund workflow", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: BOOTSTRAP_ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const created = new Date(Date.now() - 10000);
+
+  // Admin creates banner; Alice can read active banners but cannot modify them
+  await assertSucceeds(
+    adminDb.collection("banners").doc("bnr_1").set({
+      title: "রাজকীয় বিবাহ উৎসব",
+      subtitle: "১৫% ছাড়",
+      badgeText: "বিশেষ অফার",
+      imageKey: "img_hero_wedding",
+      displayOrder: 1,
+      active: true,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("banners").where("active", "==", true).get());
+  await assertFails(
+    aliceDb.collection("banners").doc("bnr_fake").set({
+      title: "ভুয়া ব্যানার",
+      subtitle: "অননুমোদিত",
+      badgeText: "ব্যানার",
+      imageKey: "img_hero_wedding",
+      displayOrder: 2,
+      active: true,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Alice creates booking, admin marks it PAID
+  await assertSucceeds(
+    aliceDb.collection("bookings").doc("bk_refund").set({
+      userId: ALICE_UID,
+      userName: "আয়েশা",
+      userEmail: "alice@example.com",
+      categoryId: "cat_wedding",
+      categoryName: "বিয়ে ও বিবাহ",
+      packageId: "pkg_royal",
+      packageName: "রয়্যাল ওয়েডিং",
+      eventDate: "২০ ডিসেম্বর, ২০২৬",
+      eventTime: "সন্ধ্যা ৭:০০",
+      location: "ঢাকা ক্লাব",
+      guestCount: 200,
+      totalAmount: 150000,
+      status: "PENDING",
+      paymentStatus: "UNPAID",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("bookings").doc("bk_refund").update({
+      status: "PAID",
+      paymentStatus: "PAID",
+      updatedAt: new Date(Date.now() - 5000),
+    })
+  );
+
+  // Alice can request refund on her PAID booking
+  await assertSucceeds(
+    aliceDb.collection("bookings").doc("bk_refund").update({
+      paymentStatus: "REFUND_REQUESTED",
+      refundStatus: "REFUND_REQUESTED",
+      refundReason: "অনুষ্ঠানের তারিখ পরিবর্তন",
+      updatedAt: new Date(Date.now() - 3000),
+    })
+  );
+
+  // Alice CANNOT self-approve REFUNDED
+  await assertFails(
+    aliceDb.collection("bookings").doc("bk_refund").update({
+      paymentStatus: "REFUNDED",
+      refundStatus: "REFUNDED",
+      status: "CANCELLED",
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+
+  // Admin approves REFUNDED
+  await assertSucceeds(
+    adminDb.collection("bookings").doc("bk_refund").update({
+      paymentStatus: "REFUNDED",
+      refundStatus: "REFUNDED",
+      status: "CANCELLED",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});

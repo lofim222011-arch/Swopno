@@ -12,11 +12,14 @@ import com.example.data.model.EventPackage
 import com.example.data.model.FavoriteItem
 import com.example.data.model.PaymentRecord
 import com.example.data.model.PaymentStatus
+import com.example.data.model.PromoBanner
 import com.example.data.model.SpecialOffer
 import com.example.data.model.SslCommerzChannel
 import com.example.data.model.SwopnoCatalogDefaults
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
+import com.example.data.preferences.SwopnoPreferences
+import com.example.data.preferences.SwopnoUserSettings
 import com.example.data.remote.PaymentBackendConfig
 import com.example.data.remote.SslCommerzInitiateRequest
 import com.example.data.remote.SslCommerzValidateRequest
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -68,6 +72,7 @@ sealed interface GatewaySessionUiState {
 @OptIn(ExperimentalCoroutinesApi::class)
 class SwopnoViewModel(
     private val repository: SwopnoRepository,
+    private val preferences: SwopnoPreferences,
     val currentUserId: String
 ) : ViewModel() {
 
@@ -94,7 +99,21 @@ class SwopnoViewModel(
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
-    // Two-tier Firestore Flow error unwrapping helper
+    private val _eventsLimit = MutableStateFlow(12L)
+    val eventsLimit: StateFlow<Long> = _eventsLimit.asStateFlow()
+
+    private val _bookingsLimit = MutableStateFlow(20L)
+    val bookingsLimit: StateFlow<Long> = _bookingsLimit.asStateFlow()
+
+    private val _refreshTrigger = MutableStateFlow(0)
+
+    val settingsState: StateFlow<SwopnoUserSettings> = preferences.settingsFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = SwopnoUserSettings()
+        )
+
     private fun <T> Flow<T>.toUiStateFlow(initial: UiState<T> = UiState.Loading): StateFlow<UiState<T>> =
         this.map<T, UiState<T>> { UiState.Success(it) }
             .catch { error ->
@@ -112,7 +131,8 @@ class SwopnoViewModel(
                 initialValue = initial
             )
 
-    val userProfile: StateFlow<UserProfile?> = repository.observeUserProfile(currentUserId)
+    val userProfile: StateFlow<UserProfile?> = _refreshTrigger
+        .flatMapLatest { repository.observeUserProfile(currentUserId) }
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -122,7 +142,8 @@ class SwopnoViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
-    val isAdmin: StateFlow<Boolean> = repository.observeIsAdmin(currentUserId)
+    val isAdmin: StateFlow<Boolean> = _refreshTrigger
+        .flatMapLatest { repository.observeIsAdmin(currentUserId) }
         .catch { error ->
             if (error is CancellationException) throw error
             emit(false)
@@ -130,54 +151,81 @@ class SwopnoViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
 
     val categoriesState: StateFlow<UiState<List<EventCategory>>> =
-        isAdmin.flatMapLatest { admin -> repository.observeCategories(includeInactiveForAdmin = admin) }
+        combine(isAdmin, _refreshTrigger) { admin, _ -> admin }
+            .flatMapLatest { admin -> repository.observeCategories(includeInactiveForAdmin = admin) }
             .toUiStateFlow(UiState.Success(SwopnoCatalogDefaults.categories))
 
     val packagesState: StateFlow<UiState<List<EventPackage>>> =
-        isAdmin.flatMapLatest { admin -> repository.observePackages(includeInactiveForAdmin = admin) }
+        combine(isAdmin, _refreshTrigger) { admin, _ -> admin }
+            .flatMapLatest { admin -> repository.observePackages(includeInactiveForAdmin = admin) }
             .toUiStateFlow(UiState.Success(SwopnoCatalogDefaults.packages))
 
     val eventsState: StateFlow<UiState<List<EventItem>>> =
-        isAdmin.flatMapLatest { admin -> repository.observeEvents(includeInactiveForAdmin = admin) }
+        combine(isAdmin, _eventsLimit, _refreshTrigger) { admin, limit, _ -> admin to limit }
+            .flatMapLatest { (admin, limit) ->
+                repository.observeEvents(includeInactiveForAdmin = admin, limit = limit)
+            }
             .toUiStateFlow(UiState.Success(SwopnoCatalogDefaults.events))
 
     val offersState: StateFlow<UiState<List<SpecialOffer>>> =
-        isAdmin.flatMapLatest { admin -> repository.observeOffers(includeInactiveForAdmin = admin) }
+        combine(isAdmin, _refreshTrigger) { admin, _ -> admin }
+            .flatMapLatest { admin -> repository.observeOffers(includeInactiveForAdmin = admin) }
             .toUiStateFlow(UiState.Success(SwopnoCatalogDefaults.offers))
 
+    val bannersState: StateFlow<UiState<List<PromoBanner>>> =
+        combine(isAdmin, _refreshTrigger) { admin, _ -> admin }
+            .flatMapLatest { admin -> repository.observePromoBanners(includeInactiveForAdmin = admin) }
+            .toUiStateFlow(UiState.Success(SwopnoCatalogDefaults.banners))
+
     val favoritesState: StateFlow<UiState<List<FavoriteItem>>> =
-        repository.observeFavorites(currentUserId)
+        _refreshTrigger
+            .flatMapLatest { repository.observeFavorites(currentUserId) }
             .toUiStateFlow()
 
     val userBookingsState: StateFlow<UiState<List<Booking>>> =
-        repository.observeUserBookings(currentUserId)
+        combine(_bookingsLimit, _refreshTrigger) { limit, _ -> limit }
+            .flatMapLatest { limit -> repository.observeUserBookings(currentUserId, limit = limit) }
             .toUiStateFlow()
 
     val userPaymentsState: StateFlow<UiState<List<PaymentRecord>>> =
-        repository.observeUserPayments(currentUserId)
+        _refreshTrigger
+            .flatMapLatest { repository.observeUserPayments(currentUserId) }
             .toUiStateFlow()
 
     val notificationsState: StateFlow<UiState<List<AppNotification>>> =
-        repository.observeNotifications(currentUserId)
+        _refreshTrigger
+            .flatMapLatest { repository.observeNotifications(currentUserId) }
             .toUiStateFlow()
 
     // Admin-only streams (do not query when not admin to prevent PERMISSION_DENIED)
     val adminBookingsState: StateFlow<UiState<List<Booking>>> =
-        isAdmin.flatMapLatest { admin ->
-            if (admin) repository.observeAllBookingsForAdmin() else flowOf(emptyList())
-        }.toUiStateFlow()
+        combine(isAdmin, _refreshTrigger) { admin, _ -> admin }
+            .flatMapLatest { admin ->
+                if (admin) repository.observeAllBookingsForAdmin() else flowOf(emptyList())
+            }.toUiStateFlow()
 
     val adminPaymentsState: StateFlow<UiState<List<PaymentRecord>>> =
-        isAdmin.flatMapLatest { admin ->
-            if (admin) repository.observeAllPaymentsForAdmin() else flowOf(emptyList())
-        }.toUiStateFlow()
+        combine(isAdmin, _refreshTrigger) { admin, _ -> admin }
+            .flatMapLatest { admin ->
+                if (admin) repository.observeAllPaymentsForAdmin() else flowOf(emptyList())
+            }.toUiStateFlow()
 
     val adminUsersState: StateFlow<UiState<List<UserProfile>>> =
-        isAdmin.flatMapLatest { admin ->
-            if (admin) repository.observeAllUsersForAdmin() else flowOf(emptyList())
-        }.toUiStateFlow()
+        combine(isAdmin, _refreshTrigger) { admin, _ -> admin }
+            .flatMapLatest { admin ->
+                if (admin) repository.observeAllUsersForAdmin() else flowOf(emptyList())
+            }.toUiStateFlow()
 
     init {
+        viewModelScope.launch {
+            settingsState.collect { saved ->
+                if (saved.customBackendUrl.isNotBlank() &&
+                    PaymentBackendConfig.isConfigured(saved.customBackendUrl)
+                ) {
+                    _runtimeBackendUrl.value = saved.customBackendUrl
+                }
+            }
+        }
         viewModelScope.launch {
             val user = Firebase.auth.currentUser
             if (user != null && user.uid == currentUserId) {
@@ -191,6 +239,31 @@ class SwopnoViewModel(
                 }
             }
         }
+    }
+
+    fun retrySync() {
+        _refreshTrigger.value += 1
+        _toastEvents.tryEmit("ক্লাউড ডাটাবেস পুনরায় সিঙ্ক করা হচ্ছে...")
+    }
+
+    fun loadMoreEvents() {
+        _eventsLimit.value = (_eventsLimit.value + 12L).coerceAtMost(100L)
+    }
+
+    fun loadMoreBookings() {
+        _bookingsLimit.value = (_bookingsLimit.value + 20L).coerceAtMost(200L)
+    }
+
+    fun setDarkTheme(enabled: Boolean) {
+        viewModelScope.launch { preferences.setDarkThemeEnabled(enabled) }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setNotificationsEnabled(enabled) }
+    }
+
+    fun setOnboardingCompleted(done: Boolean) {
+        viewModelScope.launch { preferences.setOnboardingCompleted(done) }
     }
 
     fun updateSearchQuery(query: String) {
@@ -317,6 +390,16 @@ class SwopnoViewModel(
         }
     }
 
+    fun requestRefund(booking: Booking, reason: String) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.requestBookingRefund(booking, reason)
+                .onSuccess { _toastEvents.tryEmit("রিফান্ড অনুরোধ পাঠানো হয়েছে।") }
+                .onFailure { _toastEvents.tryEmit(it.message ?: "রিফান্ড অনুরোধ পাঠানো যায়নি।") }
+            _isBusy.value = false
+        }
+    }
+
     fun resetGatewayState() {
         _gatewayState.value = GatewaySessionUiState.Idle
     }
@@ -328,6 +411,9 @@ class SwopnoViewModel(
             return
         }
         _runtimeBackendUrl.value = trimmed
+        viewModelScope.launch {
+            preferences.setCustomBackendUrl(trimmed)
+        }
         if (trimmed.isNotEmpty()) {
             _toastEvents.tryEmit("পেমেন্ট ব্যাকএন্ড URL সংরক্ষিত হয়েছে।")
         }
@@ -359,7 +445,6 @@ class SwopnoViewModel(
 
             val backendUrl = customBackendUrl.trim()
             if (!PaymentBackendConfig.isConfigured(backendUrl)) {
-                // Honest server-side validation gate: never fabricate client-side payment success!
                 _gatewayState.value = GatewaySessionUiState.BackendConfigRequired(
                     paymentId = paymentId,
                     bookingId = booking.id,
@@ -519,6 +604,25 @@ class SwopnoViewModel(
         }
     }
 
+    fun adminProcessRefund(
+        booking: Booking,
+        payment: PaymentRecord?,
+        approve: Boolean,
+        note: String? = null
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.adminProcessRefund(booking, payment, approve, note)
+                .onSuccess {
+                    _toastEvents.tryEmit(
+                        if (approve) "রিফান্ড অনুমোদন সম্পন্ন হয়েছে।" else "রিফান্ড অনুরোধ প্রত্যাখ্যান করা হয়েছে।"
+                    )
+                }
+                .onFailure { _toastEvents.tryEmit("রিফান্ড প্রক্রিয়া ব্যর্থ হয়েছে।") }
+            _isBusy.value = false
+        }
+    }
+
     fun adminSaveCategory(category: EventCategory) {
         viewModelScope.launch {
             _isBusy.value = true
@@ -555,6 +659,16 @@ class SwopnoViewModel(
             repository.adminSaveEvent(eventItem)
                 .onSuccess { _toastEvents.tryEmit("ইভেন্ট সংরক্ষণ করা হয়েছে।") }
                 .onFailure { _toastEvents.tryEmit("ইভেন্ট সংরক্ষণ ব্যর্থ হয়েছে।") }
+            _isBusy.value = false
+        }
+    }
+
+    fun adminSaveBanner(banner: PromoBanner) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.adminSaveBanner(banner)
+                .onSuccess { _toastEvents.tryEmit("ব্যানার সংরক্ষণ করা হয়েছে।") }
+                .onFailure { _toastEvents.tryEmit("ব্যানার সংরক্ষণ ব্যর্থ হয়েছে।") }
             _isBusy.value = false
         }
     }

@@ -5,13 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -41,22 +38,26 @@ import com.example.ui.components.SwopnoEventImage
 import com.example.ui.theme.ChampagneBright
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.EmeraldDeepest
+import com.example.ui.theme.EmeraldVelvet
 import com.example.ui.theme.GlassEmptyState
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidPrimaryButton
+import com.example.ui.theme.LiquidSkeletonCard
+import com.example.ui.theme.LocalSwopnoDarkTheme
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusPillBadge
-import com.example.ui.theme.TextPrimaryLight
-import com.example.ui.theme.TextSecondaryLight
 import com.example.util.BengaliFormatters
 
 @Composable
 fun FavoritesScreen(
     favorites: List<FavoriteItem>,
+    isLoading: Boolean = false,
     onRemoveFavorite: (FavoriteItem) -> Unit,
     onBookFavorite: (FavoriteItem) -> Unit,
     onExploreEvents: () -> Unit
 ) {
+    val isDark = LocalSwopnoDarkTheme.current
+    val accentColor = if (isDark) ChampagneBright else EmeraldVelvet
     var filterType by remember { mutableStateOf("ALL") }
     val filtered = if (filterType == "ALL") favorites else favorites.filter { it.itemType == filterType }
 
@@ -65,7 +66,7 @@ fun FavoritesScreen(
             modifier = Modifier
                 .widthIn(max = 680.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -73,12 +74,12 @@ fun FavoritesScreen(
                     Text(
                         text = "পছন্দের অনুষ্ঠান",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = ChampagneBright
+                        color = accentColor
                     )
                     Text(
                         text = "আপনার সংরক্ষিত ক্যাটাগরি ও প্রিয় প্যাকেজসমূহ",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondaryLight
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -99,7 +100,11 @@ fun FavoritesScreen(
                 }
             }
 
-            if (filtered.isEmpty()) {
+            if (isLoading && favorites.isEmpty()) {
+                items(2) {
+                    LiquidSkeletonCard()
+                }
+            } else if (filtered.isEmpty()) {
                 item {
                     GlassEmptyState(
                         icon = Icons.Rounded.Favorite,
@@ -130,12 +135,12 @@ fun FavoritesScreen(
                             ) {
                                 StatusPillBadge(
                                     text = if (item.itemType == "CATEGORY") "ক্যাটাগরি" else "প্যাকেজ",
-                                    color = ChampagneBright
+                                    color = accentColor
                                 )
                                 Text(
                                     text = item.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimaryLight,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -143,7 +148,7 @@ fun FavoritesScreen(
                                     text = BengaliFormatters.formatTaka(item.price),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = ChampagneBright
+                                    color = accentColor
                                 )
                             }
                             Column(
@@ -153,7 +158,7 @@ fun FavoritesScreen(
                                 IconButton(onClick = { onRemoveFavorite(item) }) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "সরিয়ে ফেলুন",
+                                        contentDescription = "সরিয়ে ফেলুন",
                                         tint = StatusDanger
                                     )
                                 }

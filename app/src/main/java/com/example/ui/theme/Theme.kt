@@ -1,17 +1,21 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
+val LocalSwopnoDarkTheme = staticCompositionLocalOf { true }
+
 private val SwopnoDarkColorScheme = darkColorScheme(
     primary = ChampagneGold,
-    onPrimary = EmeraldDeepest,
+    onPrimary = ObsidianDeepest,
     primaryContainer = EmeraldVelvet,
     onPrimaryContainer = ChampagneBright,
     secondary = EmeraldSoft,
@@ -19,10 +23,10 @@ private val SwopnoDarkColorScheme = darkColorScheme(
     secondaryContainer = EmeraldRich,
     onSecondaryContainer = ChampagneBright,
     tertiary = ChampagneBright,
-    onTertiary = EmeraldDeepest,
-    background = EmeraldDeepest,
+    onTertiary = ObsidianDeepest,
+    background = ObsidianDeepest,
     onBackground = TextPrimaryLight,
-    surface = EmeraldDeep,
+    surface = ObsidianNight,
     onSurface = TextPrimaryLight,
     surfaceVariant = GlassSurfaceDark,
     onSurfaceVariant = TextSecondaryLight,
@@ -36,11 +40,13 @@ private val SwopnoLightColorScheme = lightColorScheme(
     primary = EmeraldVelvet,
     onPrimary = Color.White,
     primaryContainer = ChampagneSoft,
-    onPrimaryContainer = EmeraldDeepest,
+    onPrimaryContainer = ObsidianDeepest,
     secondary = ChampagneMuted,
     onSecondary = Color.White,
     secondaryContainer = EmeraldRich,
     onSecondaryContainer = ChampagneBright,
+    tertiary = ChampagneGold,
+    onTertiary = ObsidianDeepest,
     background = IvoryBackground,
     onBackground = TextPrimaryDark,
     surface = IvorySurface,
@@ -66,10 +72,12 @@ fun SwopnoTheme(
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) SwopnoDarkColorScheme else SwopnoLightColorScheme
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = SwopnoTypography,
-        shapes = SwopnoShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalSwopnoDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = SwopnoTypography,
+            shapes = SwopnoShapes,
+            content = content
+        )
+    }
 }

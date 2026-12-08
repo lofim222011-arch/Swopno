@@ -112,6 +112,25 @@
       },
       "required": ["title", "description", "discountPercent", "promoCode", "validUntil", "active", "createdAt", "updatedAt"]
     },
+    "PromoBanner": {
+      "title": "PromoBanner",
+      "description": "Cinematic promotional banner shown in home carousel",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "badgeText": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "promoCode": { "type": "string" },
+        "displayOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subtitle", "badgeText", "imageKey", "displayOrder", "active", "createdAt", "updatedAt"]
+    },
     "Booking": {
       "title": "Booking",
       "description": "Customer event booking record with customization and status tracking",
@@ -138,8 +157,10 @@
         "promoCode": { "type": "string" },
         "discountAmount": { "type": "integer" },
         "status": { "type": "string", "enum": ["PENDING", "APPROVED", "PAYMENT_PENDING", "PAID", "COMPLETED", "CANCELLED"] },
-        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PENDING", "PAID", "FAILED", "CANCELLED"] },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PENDING", "PAID", "FAILED", "CANCELLED", "REFUND_REQUESTED", "REFUNDED"] },
         "cancelReason": { "type": "string" },
+        "refundStatus": { "type": "string", "enum": ["NONE", "REFUND_REQUESTED", "REFUNDED", "REFUND_REJECTED"] },
+        "refundReason": { "type": "string" },
         "receiptNumber": { "type": "string" },
         "transactionId": { "type": "string" },
         "paymentMethod": { "type": "string" },
@@ -160,11 +181,12 @@
         "gateway": { "type": "string" },
         "channel": { "type": "string" },
         "transactionId": { "type": "string" },
-        "status": { "type": "string", "enum": ["INITIATED", "VALIDATED", "PAID", "FAILED", "CANCELLED"] },
+        "status": { "type": "string", "enum": ["INITIATED", "VALIDATED", "PAID", "FAILED", "CANCELLED", "REFUND_REQUESTED", "REFUNDED"] },
         "sandboxMode": { "type": "boolean" },
         "validationId": { "type": "string" },
         "gatewayMessage": { "type": "string" },
         "receiptNumber": { "type": "string" },
+        "refundReason": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -225,6 +247,10 @@
     "/offers/{offerId}": {
       "schema": { "$ref": "#/entities/SpecialOffer" },
       "description": "Special promotional offers"
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/PromoBanner" },
+      "description": "Promotional home carousel banners"
     },
     "/bookings/{bookingId}": {
       "schema": { "$ref": "#/entities/Booking" },

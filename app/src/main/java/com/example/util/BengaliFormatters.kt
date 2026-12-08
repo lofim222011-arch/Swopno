@@ -5,8 +5,10 @@ import com.example.R
 import com.example.data.model.BookingStatus
 import com.example.data.model.PaymentStatus
 import com.example.ui.theme.ChampagneBright
+import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusInfo
+import com.example.ui.theme.StatusRefund
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
 import com.google.firebase.Timestamp
@@ -103,6 +105,26 @@ object BengaliFormatters {
         PaymentStatus.PAID -> "পেমেন্ট সম্পন্ন"
         PaymentStatus.FAILED -> "পেমেন্ট ব্যর্থ"
         PaymentStatus.CANCELLED -> "বাতিল"
+        PaymentStatus.REFUND_REQUESTED -> "রিফান্ড অনুরোধকৃত"
+        PaymentStatus.REFUNDED -> "রিফান্ড সম্পন্ন"
+    }
+
+    fun paymentStatusColor(status: PaymentStatus): Color = when (status) {
+        PaymentStatus.UNPAID -> StatusWarning
+        PaymentStatus.PENDING -> ChampagneGold
+        PaymentStatus.PAID -> StatusSuccess
+        PaymentStatus.FAILED -> StatusDanger
+        PaymentStatus.CANCELLED -> StatusDanger
+        PaymentStatus.REFUND_REQUESTED -> StatusRefund
+        PaymentStatus.REFUNDED -> StatusRefund
+    }
+
+    fun bookingStageIndex(status: BookingStatus): Int = when (status) {
+        BookingStatus.PENDING -> 0
+        BookingStatus.APPROVED, BookingStatus.PAYMENT_PENDING -> 1
+        BookingStatus.PAID -> 2
+        BookingStatus.COMPLETED -> 3
+        BookingStatus.CANCELLED -> -1
     }
 
     fun resolveDrawableRes(imageKey: String): Int = when (imageKey) {

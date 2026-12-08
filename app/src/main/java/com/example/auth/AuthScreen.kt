@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
+import com.example.ui.components.SwopnoBrandEmblem
 import com.example.ui.theme.ChampagneBright
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.EmeraldDeepest
@@ -64,7 +65,8 @@ import com.example.ui.theme.TextSecondaryLight
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onReplayOnboarding: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -105,30 +107,10 @@ fun AuthScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Hero Crest Card
-                Box(
-                    modifier = Modifier
-                        .size(104.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    ChampagneGold.copy(alpha = 0.25f),
-                                    EmeraldDeepest
-                                )
-                            )
-                        )
-                        .border(1.5.dp, ChampagneGold.copy(alpha = 0.7f), CircleShape)
-                        .padding(6.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_swopno_foreground),
-                        contentDescription = "স্বপ্ন ইভেন্ট ম্যানেজমেন্ট লোগো",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                    )
-                }
+                SwopnoBrandEmblem(
+                    size = 104.dp,
+                    borderWidth = 1.8.dp
+                )
 
                 Spacer(Modifier.height(18.dp))
 
@@ -289,6 +271,16 @@ fun AuthScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondaryLight
                     )
+                }
+                if (onReplayOnboarding != null) {
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.material3.TextButton(onClick = onReplayOnboarding) {
+                        Text(
+                            text = "অ্যাপ পরিচিতি দেখুন",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ChampagneBright
+                        )
+                    }
                 }
             }
         }

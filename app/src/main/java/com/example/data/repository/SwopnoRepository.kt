@@ -12,6 +12,7 @@ import com.example.data.model.EventPackage
 import com.example.data.model.FavoriteItem
 import com.example.data.model.PaymentRecord
 import com.example.data.model.PaymentStatus
+import com.example.data.model.PromoBanner
 import com.example.data.model.SpecialOffer
 import com.example.data.model.SwopnoCatalogDefaults
 import com.example.data.model.UserProfile
@@ -25,6 +26,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -39,14 +42,27 @@ class SwopnoRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
 ) {
-    constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
-    )
+    constructor(context: Context) : this(configurePersistentFirestore(context))
 
     companion object {
         const val BOOTSTRAP_ADMIN_EMAIL = "dipdash965@gmail.com"
+        private const val FIRESTORE_CACHE_BYTES = 100L * 1024L * 1024L
+
+        fun configurePersistentFirestore(context: Context): FirebaseFirestore {
+            val databaseId = context.applicationContext.getString(R.string.firestore_database_id)
+            val firestore = FirebaseFirestore.getInstance(databaseId)
+            runCatching {
+                val settings = FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(
+                        PersistentCacheSettings.newBuilder()
+                            .setSizeBytes(FIRESTORE_CACHE_BYTES)
+                            .build()
+                    )
+                    .build()
+                firestore.firestoreSettings = settings
+            }
+            return firestore
+        }
     }
 
     private fun requireUserId(): String =
@@ -197,13 +213,13 @@ class SwopnoRepository(
             .logFirestoreErrors(OperationType.LIST, "packages")
     }
 
-    fun observeEvents(includeInactiveForAdmin: Boolean = false): Flow<List<EventItem>> {
-        val query = if (includeInactiveForAdmin) {
+    fun observeEvents(includeInactiveForAdmin: Boolean = false, limit: Long = 20L): Flow<List<EventItem>> {
+        val base = if (includeInactiveForAdmin) {
             db.collection("events")
         } else {
             db.collection("events").whereEqualTo("active", true)
         }
-        return query.snapshots()
+        return base.limit(limit).snapshots()
             .map { snap ->
                 val list = snap.toObjects(EventItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 if (list.isEmpty()) SwopnoCatalogDefaults.events else list
@@ -223,6 +239,21 @@ class SwopnoRepository(
                 if (list.isEmpty()) SwopnoCatalogDefaults.offers else list
             }
             .logFirestoreErrors(OperationType.LIST, "offers")
+    }
+
+    fun observePromoBanners(includeInactiveForAdmin: Boolean = false): Flow<List<PromoBanner>> {
+        val query = if (includeInactiveForAdmin) {
+            db.collection("banners")
+        } else {
+            db.collection("banners").whereEqualTo("active", true)
+        }
+        return query.snapshots()
+            .map { snap ->
+                val list = snap.toObjects(PromoBanner::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedBy { it.displayOrder }
+                if (list.isEmpty()) SwopnoCatalogDefaults.banners else list
+            }
+            .logFirestoreErrors(OperationType.LIST, "banners")
     }
 
     // --- FAVORITES ---
@@ -281,11 +312,12 @@ class SwopnoRepository(
 
     // --- BOOKINGS ---
 
-    fun observeUserBookings(userId: String): Flow<List<Booking>> = flow {
+    fun observeUserBookings(userId: String, limit: Long = 30L): Flow<List<Booking>> = flow {
         val path = "bookings"
         emitAll(
             db.collection("bookings")
                 .whereEqualTo("userId", userId)
+                .limit(limit)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(Booking::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -398,6 +430,39 @@ class SwopnoRepository(
                 message = "বুকিং #$bookingId নীতিমালা অনুযায়ী বাতিল করা হয়েছে।",
                 type = "BOOKING",
                 bookingId = bookingId
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun requestBookingRefund(booking: Booking, reason: String): Result<Unit> {
+        val path = "bookings/${booking.id}"
+        return try {
+            val uid = requireUserId()
+            check(booking.userId == uid) { "শুধুমাত্র নিজের বুকিংয়ে রিফান্ড অনুরোধ করা যাবে।" }
+            check(booking.paymentStatusEnum == PaymentStatus.PAID) {
+                "শুধুমাত্র পেমেন্ট সম্পন্ন বুকিংয়ের জন্য রিফান্ড অনুরোধ করা যায়।"
+            }
+            val cleanReason = reason.trim().take(500).ifBlank { "গ্রাহকের রিফান্ড অনুরোধ" }
+            db.collection("bookings").document(booking.id).update(
+                mapOf(
+                    "paymentStatus" to PaymentStatus.REFUND_REQUESTED.name,
+                    "refundStatus" to "REFUND_REQUESTED",
+                    "refundReason" to cleanReason,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            createSelfNotification(
+                uid = uid,
+                title = "রিফান্ড অনুরোধ জমা হয়েছে",
+                message = "বুকিং #${booking.id} এর রিফান্ড অনুরোধ পর্যালোচনার জন্য অ্যাডমিনের কাছে পাঠানো হয়েছে।",
+                type = "PAYMENT",
+                bookingId = booking.id
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -646,6 +711,24 @@ class SwopnoRepository(
                     db.collection("offers").document(offer.id).set(data).await()
                 }
             }
+            val existingBanners = db.collection("banners").limit(1).get().await()
+            if (existingBanners.isEmpty) {
+                for (banner in SwopnoCatalogDefaults.banners) {
+                    val data = mapOf(
+                        "title" to banner.title,
+                        "subtitle" to banner.subtitle,
+                        "badgeText" to banner.badgeText,
+                        "imageKey" to banner.imageKey,
+                        "categoryId" to banner.categoryId,
+                        "promoCode" to banner.promoCode,
+                        "displayOrder" to banner.displayOrder,
+                        "active" to true,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ).filterValues { it != null }
+                    db.collection("banners").document(banner.id).set(data).await()
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -741,6 +824,106 @@ class SwopnoRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminProcessRefund(
+        booking: Booking,
+        payment: PaymentRecord?,
+        approve: Boolean,
+        adminNote: String? = null
+    ): Result<Unit> {
+        val path = "bookings/${booking.id}"
+        return try {
+            requireUserId()
+            val bookingUpdates = mutableMapOf<String, Any>(
+                "paymentStatus" to if (approve) PaymentStatus.REFUNDED.name else PaymentStatus.PAID.name,
+                "refundStatus" to if (approve) "REFUNDED" else "REFUND_REJECTED",
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (approve) {
+                bookingUpdates["status"] = BookingStatus.CANCELLED.name
+                bookingUpdates["cancelReason"] = (adminNote?.takeIf { it.isNotBlank() } ?: "রিফান্ড অনুমোদিত ও বাতিল")
+            }
+            db.collection("bookings").document(booking.id).update(bookingUpdates).await()
+
+            if (payment != null) {
+                db.collection("payments").document(payment.id).update(
+                    mapOf(
+                        "status" to if (approve) "REFUNDED" else "PAID",
+                        "gatewayMessage" to if (approve) {
+                            "অ্যাডমিন কর্তৃক রিফান্ড সম্পন্ন হয়েছে"
+                        } else {
+                            "রিফান্ড অনুরোধ নীতিমালা অনুযায়ী অনুমোদিত হয়নি"
+                        },
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            adminSendNotification(
+                targetUserId = booking.userId,
+                title = if (approve) "রিফান্ড সম্পন্ন হয়েছে" else "রিফান্ড অনুরোধ প্রত্যাখ্যাত",
+                message = if (approve) {
+                    "বুকিং #${booking.id} এর রিফান্ড অনুমোদন করা হয়েছে। আপনার অ্যাকাউন্টে শীঘ্রই অর্থ ফেরত পাঠানো হবে।"
+                } else {
+                    "বুকিং #${booking.id} এর রিফান্ড অনুরোধ নীতিমালা অনুযায়ী গ্রহণ করা যায়নি।"
+                },
+                type = "PAYMENT",
+                bookingId = booking.id
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminSaveBanner(banner: PromoBanner): Result<Unit> {
+        val id = banner.id.ifBlank { "bnr_${System.currentTimeMillis()}" }
+        val path = "banners/$id"
+        return try {
+            requireUserId()
+            val docRef = db.collection("banners").document(id)
+            val exists = docRef.get().await().exists()
+            if (exists) {
+                val updates = mapOf(
+                    "title" to banner.title.trim().take(160),
+                    "subtitle" to banner.subtitle.trim().take(400),
+                    "badgeText" to banner.badgeText.trim().take(60),
+                    "imageKey" to banner.imageKey.take(500),
+                    "imageUrl" to banner.imageUrl?.take(800)?.ifBlank { null },
+                    "categoryId" to banner.categoryId?.take(128)?.ifBlank { null },
+                    "promoCode" to banner.promoCode?.trim()?.uppercase()?.take(40)?.ifBlank { null },
+                    "displayOrder" to banner.displayOrder,
+                    "active" to banner.active,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null }
+                docRef.update(updates).await()
+            } else {
+                val payload = mapOf(
+                    "title" to banner.title.trim().take(160),
+                    "subtitle" to banner.subtitle.trim().take(400),
+                    "badgeText" to banner.badgeText.trim().take(60),
+                    "imageKey" to banner.imageKey.take(500),
+                    "imageUrl" to banner.imageUrl?.take(800)?.ifBlank { null },
+                    "categoryId" to banner.categoryId?.take(128)?.ifBlank { null },
+                    "promoCode" to banner.promoCode?.trim()?.uppercase()?.take(40)?.ifBlank { null },
+                    "displayOrder" to banner.displayOrder,
+                    "active" to banner.active,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null }
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }

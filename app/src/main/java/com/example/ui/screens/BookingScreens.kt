@@ -20,29 +20,36 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Payment
 import androidx.compose.material.icons.rounded.People
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,20 +79,25 @@ import com.example.ui.theme.ChampagneBright
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldDeepest
+import com.example.ui.theme.EmeraldVelvet
 import com.example.ui.theme.GlassBorderLight
 import com.example.ui.theme.GlassEmptyState
 import com.example.ui.theme.GlassSurfaceDark
+import com.example.ui.theme.IvorySurface
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidPrimaryButton
 import com.example.ui.theme.LiquidSecondaryButton
+import com.example.ui.theme.LocalSwopnoDarkTheme
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusPillBadge
+import com.example.ui.theme.StatusRefund
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.TextPrimaryLight
 import com.example.ui.theme.TextSecondaryLight
 import com.example.util.BengaliFormatters
 import java.util.Calendar
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookingTabScreen(
     categories: List<EventCategory>,
@@ -95,6 +107,8 @@ fun BookingTabScreen(
     userProfile: UserProfile?,
     preselectedCategoryId: String?,
     preselectedPackageId: String?,
+    preselectedPromoCode: String? = null,
+    preselectedServiceTag: String? = null,
     initialShowHistory: Boolean,
     isBusy: Boolean,
     onSubmitBooking: (
@@ -116,23 +130,29 @@ fun BookingTabScreen(
         onCreated: (String) -> Unit
     ) -> Unit,
     onCancelBooking: (bookingId: String, reason: String) -> Unit,
+    onRequestRefund: (Booking, String) -> Unit,
+    onLoadMoreBookings: () -> Unit,
     onPayBooking: (Booking) -> Unit,
     onPayBookingById: (String) -> Unit,
     onOpenPaymentHistory: () -> Unit,
     onViewReceipt: (Booking) -> Unit
 ) {
+    val isDark = LocalSwopnoDarkTheme.current
+    val accentColor = if (isDark) ChampagneBright else EmeraldVelvet
+
     var selectedTab by remember(initialShowHistory) { mutableIntStateOf(if (initialShowHistory) 1 else 0) }
     var bookingToCancel by remember { mutableStateOf<Booking?>(null) }
     var cancelReasonText by remember { mutableStateOf("") }
+    var bookingToRefund by remember { mutableStateOf<Booking?>(null) }
+    var refundReasonText by remember { mutableStateOf("") }
     var bookingDetail by remember { mutableStateOf<Booking?>(null) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
-                .widthIn(max = 680.dp)
+                .widthIn(max = 700.dp)
                 .fillMaxSize()
         ) {
-            // Segmented Liquid Header Tabs
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -142,7 +162,7 @@ fun BookingTabScreen(
                     Text(
                         text = "বুকিং ব্যবস্থাপনা",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = ChampagneBright
+                        color = accentColor
                     )
                     LiquidSecondaryButton(
                         text = "পেমেন্ট ও রসিদ",
@@ -156,12 +176,15 @@ fun BookingTabScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(GlassSurfaceDark)
+                        .background(if (isDark) GlassSurfaceDark else Color.White)
                         .border(1.dp, GlassBorderLight.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("নতুন বুকিং" to 0, "আমার বুকিংসমূহ (${BengaliFormatters.toBengaliDigits(bookings.size)})" to 1).forEach { (title, idx) ->
+                    listOf(
+                        "নতুন বুকিং" to 0,
+                        "আমার বুকিংসমূহ (${BengaliFormatters.toBengaliDigits(bookings.size)})" to 1
+                    ).forEach { (title, idx) ->
                         val active = selectedTab == idx
                         Box(
                             modifier = Modifier
@@ -176,7 +199,7 @@ fun BookingTabScreen(
                                 text = title,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (active) EmeraldDeepest else TextPrimaryLight,
+                                color = if (active) EmeraldDeepest else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -193,6 +216,8 @@ fun BookingTabScreen(
                     userProfile = userProfile,
                     preselectedCategoryId = preselectedCategoryId,
                     preselectedPackageId = preselectedPackageId,
+                    preselectedPromoCode = preselectedPromoCode,
+                    preselectedServiceTag = preselectedServiceTag,
                     isBusy = isBusy,
                     onSubmitBooking = { cat, pkg, dt, tm, loc, guests, phone, deco, catPref, photo, light, notes, promo, disc, total ->
                         onSubmitBooking(cat, pkg, dt, tm, loc, guests, phone, deco, catPref, photo, light, notes, promo, disc, total) { newBookingId ->
@@ -209,8 +234,13 @@ fun BookingTabScreen(
                         cancelReasonText = ""
                         bookingToCancel = it
                     },
+                    onRefundClick = {
+                        refundReasonText = ""
+                        bookingToRefund = it
+                    },
                     onPayClick = onPayBooking,
                     onReceiptClick = onViewReceipt,
+                    onLoadMore = onLoadMoreBookings,
                     onSwitchToNew = { selectedTab = 0 }
                 )
             }
@@ -221,11 +251,11 @@ fun BookingTabScreen(
     bookingToCancel?.let { target ->
         AlertDialog(
             onDismissRequest = { bookingToCancel = null },
-            containerColor = EmeraldDeep,
+            containerColor = if (isDark) EmeraldDeep else IvorySurface,
             title = {
                 Text(
                     text = "বুকিং বাতিল করুন",
-                    color = ChampagneBright
+                    color = accentColor
                 )
             },
             text = {
@@ -233,7 +263,7 @@ fun BookingTabScreen(
                     Text(
                         text = "নীতিমালা: অনুষ্ঠান শুরুর আগে এবং পেমেন্ট সম্পন্ন না হওয়া পর্যন্ত বুকিং বাতিল করা যাবে।",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondaryLight
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = cancelReasonText,
@@ -257,68 +287,219 @@ fun BookingTabScreen(
             },
             dismissButton = {
                 TextButton(onClick = { bookingToCancel = null }) {
-                    Text("ফিরে যান", color = ChampagneBright)
+                    Text("ফিরে যান", color = accentColor)
                 }
             }
         )
     }
 
-    // Booking Detail Dialog
-    bookingDetail?.let { item ->
-        val statusEnum = item.bookingStatusEnum
+    // Refund Request Dialog
+    bookingToRefund?.let { target ->
         AlertDialog(
-            onDismissRequest = { bookingDetail = null },
-            containerColor = EmeraldDeep,
+            onDismissRequest = { bookingToRefund = null },
+            containerColor = if (isDark) EmeraldDeep else IvorySurface,
             title = {
                 Text(
-                    text = "বুকিং বিবরণ #${item.id.takeLast(8)}",
-                    color = ChampagneBright
+                    text = "রিফান্ড অনুরোধ পাঠান",
+                    color = accentColor
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "পরিশোধিত বুকিং #${target.id.takeLast(8)} (${BengaliFormatters.formatTaka(target.totalAmount)}) এর জন্য রিফান্ডের কারণ উল্লেখ করুন। অ্যাডমিন যাচাই করে রিফান্ড প্রক্রিয়া করবেন।",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = refundReasonText,
+                        onValueChange = { refundReasonText = it },
+                        label = { Text("রিফান্ডের কারণ লিখুন *") },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = bookingFieldColors()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRequestRefund(target, refundReasonText)
+                        bookingToRefund = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StatusRefund)
+                ) {
+                    Text("অনুরোধ জমা দিন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { bookingToRefund = null }) {
+                    Text("বাতিল", color = accentColor)
+                }
+            }
+        )
+    }
+
+    // Booking Detail ModalBottomSheet with 4-Stage Visual Stepper
+    bookingDetail?.let { item ->
+        val statusEnum = item.bookingStatusEnum
+        val payEnum = item.paymentStatusEnum
+        val stageIdx = BengaliFormatters.bookingStageIndex(statusEnum)
+
+        ModalBottomSheet(
+            onDismissRequest = { bookingDetail = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = if (isDark) EmeraldDeep else IvorySurface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "বুকিং বিবরণ #${item.id.takeLast(8)}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = accentColor
+                    )
                     StatusPillBadge(
                         text = BengaliFormatters.bookingStatusLabel(statusEnum),
                         color = BengaliFormatters.bookingStatusColor(statusEnum)
                     )
-                    DetailLine("অনুষ্ঠান", item.categoryName)
-                    DetailLine("প্যাকেজ", item.packageName)
-                    DetailLine("তারিখ ও সময়", "${item.eventDate} • ${item.eventTime}")
-                    DetailLine("স্থান", item.location)
-                    DetailLine("অতিথি সংখ্যা", "${BengaliFormatters.toBengaliDigits(item.guestCount)} জন")
-                    item.decorationPreference?.let { DetailLine("ডেকোরেশন", it) }
-                    item.cateringPreference?.let { DetailLine("কেটারিং", it) }
-                    item.photographyOption?.let { DetailLine("ফটোগ্রাফি", it) }
-                    item.lightingSoundOption?.let { DetailLine("লাইটিং ও সাউন্ড", it) }
-                    item.notes?.let { DetailLine("অতিরিক্ত নির্দেশনা", it) }
-                    HorizontalDivider(color = GlassBorderLight.copy(alpha = 0.3f))
-                    DetailLine("মোট মূল্য", BengaliFormatters.formatTaka(item.totalAmount))
-                    DetailLine("পেমেন্ট অবস্থা", BengaliFormatters.paymentStatusLabel(item.paymentStatusEnum))
                 }
-            },
-            confirmButton = {
-                if (item.paymentStatusEnum == PaymentStatus.PAID) {
-                    TextButton(onClick = {
-                        bookingDetail = null
-                        onViewReceipt(item)
-                    }) {
-                        Text("রসিদ দেখুন", color = ChampagneBright)
+
+                // 4-Stage Bengali Status Stepper
+                BookingStatusStepper(stageIndex = stageIdx, isCancelled = statusEnum == BookingStatus.CANCELLED)
+
+                DetailLine("অনুষ্ঠান", item.categoryName)
+                DetailLine("প্যাকেজ", item.packageName)
+                DetailLine("তারিখ ও সময়", "${item.eventDate} • ${item.eventTime}")
+                DetailLine("স্থান", item.location)
+                DetailLine("অতিথি সংখ্যা", "${BengaliFormatters.toBengaliDigits(item.guestCount)} জন")
+                item.decorationPreference?.let { DetailLine("ডেকোরেশন", it) }
+                item.cateringPreference?.let { DetailLine("কেটারিং", it) }
+                item.photographyOption?.let { DetailLine("ফটোগ্রাফি", it) }
+                item.lightingSoundOption?.let { DetailLine("লাইটিং ও সাউন্ড", it) }
+                item.notes?.let { DetailLine("অতিরিক্ত নির্দেশনা", it) }
+                HorizontalDivider(color = GlassBorderLight.copy(alpha = 0.3f))
+                DetailLine("মোট মূল্য", BengaliFormatters.formatTaka(item.totalAmount))
+                DetailLine("পেমেন্ট অবস্থা", BengaliFormatters.paymentStatusLabel(payEnum))
+                item.refundReason?.let { DetailLine("রিফান্ড কারণ", it) }
+
+                Spacer(Modifier.height(6.dp))
+
+                if (payEnum == PaymentStatus.PAID) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LiquidPrimaryButton(
+                            text = "ডিজিটাল রসিদ",
+                            icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                            onClick = {
+                                bookingDetail = null
+                                onViewReceipt(item)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiquidSecondaryButton(
+                            text = "রিফান্ড অনুরোধ",
+                            icon = Icons.Rounded.CurrencyExchange,
+                            onClick = {
+                                bookingDetail = null
+                                refundReasonText = ""
+                                bookingToRefund = item
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                } else if (statusEnum in listOf(BookingStatus.PENDING, BookingStatus.APPROVED, BookingStatus.PAYMENT_PENDING)) {
-                    TextButton(onClick = {
-                        bookingDetail = null
-                        onPayBooking(item)
-                    }) {
-                        Text("SSLCOMMERZ পেমেন্ট", color = ChampagneBright)
+                } else if (statusEnum in listOf(
+                        BookingStatus.PENDING,
+                        BookingStatus.APPROVED,
+                        BookingStatus.PAYMENT_PENDING
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LiquidPrimaryButton(
+                            text = "SSLCOMMERZ পেমেন্ট",
+                            icon = Icons.Rounded.Payment,
+                            onClick = {
+                                bookingDetail = null
+                                onPayBooking(item)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiquidSecondaryButton(
+                            text = "বাতিল",
+                            icon = Icons.Rounded.Cancel,
+                            onClick = {
+                                bookingDetail = null
+                                cancelReasonText = ""
+                                bookingToCancel = item
+                            }
+                        )
                     }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { bookingDetail = null }) {
-                    Text("বন্ধ করুন", color = TextSecondaryLight)
-                }
+                Spacer(Modifier.height(16.dp))
             }
-        )
+        }
+    }
+}
+
+@Composable
+private fun BookingStatusStepper(stageIndex: Int, isCancelled: Boolean) {
+    val stages = listOf("অপেক্ষমাণ", "অনুমোদিত", "পেমেন্ট সম্পন্ন", "সম্পন্ন")
+    if (isCancelled) {
+        StatusPillBadge(text = "এই বুকিংটি বাতিল করা হয়েছে", color = StatusDanger)
+        return
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(EmeraldDeepest.copy(alpha = 0.45f))
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        stages.forEachIndexed { idx, label ->
+            val reached = idx <= stageIndex
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(if (reached) ChampagneGold else Color.White.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = BengaliFormatters.toBengaliDigits(idx + 1),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (reached) EmeraldDeepest else TextSecondaryLight
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (reached) ChampagneBright else TextSecondaryLight,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -330,6 +511,8 @@ private fun BookingFormContent(
     userProfile: UserProfile?,
     preselectedCategoryId: String?,
     preselectedPackageId: String?,
+    preselectedPromoCode: String?,
+    preselectedServiceTag: String?,
     isBusy: Boolean,
     onSubmitBooking: (
         category: EventCategory,
@@ -350,6 +533,8 @@ private fun BookingFormContent(
     ) -> Unit
 ) {
     val context = LocalContext.current
+    val isDark = LocalSwopnoDarkTheme.current
+    val accentColor = if (isDark) ChampagneBright else EmeraldVelvet
 
     var selectedCategory by remember(categories, preselectedCategoryId) {
         mutableStateOf(
@@ -366,7 +551,13 @@ private fun BookingFormContent(
         )
     }
 
-    LaunchedEffect(preselectedCategoryId, preselectedPackageId) {
+    var selectedDecoration by remember { mutableStateOf(SwopnoCatalogDefaults.decorationOptions.first()) }
+    var selectedCatering by remember { mutableStateOf(SwopnoCatalogDefaults.cateringOptions.first()) }
+    var selectedPhoto by remember { mutableStateOf(SwopnoCatalogDefaults.photographyOptions.first()) }
+    var selectedLight by remember { mutableStateOf(SwopnoCatalogDefaults.lightingSoundOptions.first()) }
+    var promoInput by remember(preselectedPromoCode) { mutableStateOf(preselectedPromoCode ?: "") }
+
+    LaunchedEffect(preselectedCategoryId, preselectedPackageId, preselectedPromoCode, preselectedServiceTag) {
         if (preselectedCategoryId != null) {
             categories.firstOrNull { it.id == preselectedCategoryId }?.let { selectedCategory = it }
         }
@@ -375,6 +566,15 @@ private fun BookingFormContent(
                 categories.firstOrNull { it.id == pkg.categoryId }?.let { selectedCategory = it }
                 selectedPackage = pkg
             }
+        }
+        if (!preselectedPromoCode.isNullOrBlank()) {
+            promoInput = preselectedPromoCode
+        }
+        if (!preselectedServiceTag.isNullOrBlank()) {
+            if (SwopnoCatalogDefaults.decorationOptions.contains(preselectedServiceTag)) selectedDecoration = preselectedServiceTag
+            if (SwopnoCatalogDefaults.cateringOptions.contains(preselectedServiceTag)) selectedCatering = preselectedServiceTag
+            if (SwopnoCatalogDefaults.photographyOptions.contains(preselectedServiceTag)) selectedPhoto = preselectedServiceTag
+            if (SwopnoCatalogDefaults.lightingSoundOptions.contains(preselectedServiceTag)) selectedLight = preselectedServiceTag
         }
     }
 
@@ -389,11 +589,6 @@ private fun BookingFormContent(
     var guestCountText by remember { mutableStateOf("২০০") }
     var phone by remember(userProfile) { mutableStateOf(userProfile?.phone ?: "") }
 
-    var selectedDecoration by remember { mutableStateOf(SwopnoCatalogDefaults.decorationOptions.first()) }
-    var selectedCatering by remember { mutableStateOf(SwopnoCatalogDefaults.cateringOptions.first()) }
-    var selectedPhoto by remember { mutableStateOf(SwopnoCatalogDefaults.photographyOptions.first()) }
-    var selectedLight by remember { mutableStateOf(SwopnoCatalogDefaults.lightingSoundOptions.first()) }
-    var promoInput by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -414,17 +609,16 @@ private fun BookingFormContent(
     val finalTotal = (subtotal - discountAmount).coerceAtLeast(1000L)
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 108.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 126.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Category Selector
         item {
             LiquidGlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "১. অনুষ্ঠানের ধরন নির্বাচন করুন",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ChampagneBright
+                        color = accentColor
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(categories, key = { it.id }) { cat ->
@@ -447,14 +641,13 @@ private fun BookingFormContent(
             }
         }
 
-        // 2. Package Selector
         item {
             LiquidGlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "২. প্যাকেজ নির্বাচন করুন",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ChampagneBright
+                        color = accentColor
                     )
                     categoryPackages.forEach { pkg ->
                         val selected = selectedPackage?.id == pkg.id
@@ -463,7 +656,9 @@ private fun BookingFormContent(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(
-                                    if (selected) ChampagneGold.copy(alpha = 0.16f) else EmeraldDeepest.copy(alpha = 0.45f)
+                                    if (selected) ChampagneGold.copy(alpha = 0.16f)
+                                    else if (isDark) EmeraldDeepest.copy(alpha = 0.45f)
+                                    else Color.Black.copy(alpha = 0.04f)
                                 )
                                 .border(
                                     width = if (selected) 1.2.dp else 0.7.dp,
@@ -479,19 +674,19 @@ private fun BookingFormContent(
                                 Text(
                                     text = pkg.name,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimaryLight
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "${pkg.guestCapacity} • ${BengaliFormatters.formatTaka(pkg.price)}",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = ChampagneBright
+                                    color = accentColor
                                 )
                             }
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
                                     contentDescription = "নির্বাচিত",
-                                    tint = ChampagneBright
+                                    tint = ChampagneGold
                                 )
                             }
                         }
@@ -500,21 +695,20 @@ private fun BookingFormContent(
             }
         }
 
-        // 3. Date, Time, Location & Guests
         item {
             LiquidGlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "৩. তারিখ, সময় ও ভেন্যু তথ্য",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ChampagneBright
+                        color = accentColor
                     )
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(EmeraldDeepest.copy(alpha = 0.5f))
+                            .background(if (isDark) EmeraldDeepest.copy(alpha = 0.5f) else Color.Black.copy(alpha = 0.04f))
                             .border(1.dp, GlassBorderLight.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                             .clickable {
                                 val cal = Calendar.getInstance()
@@ -536,17 +730,17 @@ private fun BookingFormContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = ChampagneBright)
+                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = accentColor)
                             Spacer(Modifier.width(10.dp))
                             Column {
-                                Text("অনুষ্ঠানের তারিখ", style = MaterialTheme.typography.labelSmall, color = TextSecondaryLight)
-                                Text(eventDate, style = MaterialTheme.typography.titleMedium, color = TextPrimaryLight)
+                                Text("অনুষ্ঠানের তারিখ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(eventDate, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
-                        Text("পরিবর্তন", style = MaterialTheme.typography.labelLarge, color = ChampagneBright)
+                        Text("পরিবর্তন", style = MaterialTheme.typography.labelLarge, color = accentColor)
                     }
 
-                    Text("অনুষ্ঠানের সময়", style = MaterialTheme.typography.labelLarge, color = TextSecondaryLight)
+                    Text("অনুষ্ঠানের সময়", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(timeSlots) { slot ->
                             FilterChip(
@@ -600,14 +794,13 @@ private fun BookingFormContent(
             }
         }
 
-        // 4. Customization Preferences
         item {
             LiquidGlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "৪. সাজসজ্জা, কেটারিং ও সার্ভিস পছন্দ",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ChampagneBright
+                        color = accentColor
                     )
                     OptionChipSelector(
                         label = "ডেকোরেশন পছন্দ",
@@ -656,14 +849,13 @@ private fun BookingFormContent(
             }
         }
 
-        // 5. Total Summary & Submit
         item {
             LiquidGlassCard(elevated = true) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "খরচের হিসাব",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ChampagneBright
+                        color = accentColor
                     )
                     DetailLine("প্যাকেজ মূল্য", BengaliFormatters.formatTaka(basePrice))
                     if (extraGuestCharge > 0) {
@@ -684,13 +876,13 @@ private fun BookingFormContent(
                         Text(
                             text = "সর্বমোট প্রদেয়",
                             style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimaryLight
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = BengaliFormatters.formatTaka(finalTotal),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = ChampagneBright
+                            color = accentColor
                         )
                     }
 
@@ -755,12 +947,17 @@ private fun BookingHistoryContent(
     bookings: List<Booking>,
     onViewDetails: (Booking) -> Unit,
     onCancelClick: (Booking) -> Unit,
+    onRefundClick: (Booking) -> Unit,
     onPayClick: (Booking) -> Unit,
     onReceiptClick: (Booking) -> Unit,
+    onLoadMore: () -> Unit,
     onSwitchToNew: () -> Unit
 ) {
+    val isDark = LocalSwopnoDarkTheme.current
+    val accentColor = if (isDark) ChampagneBright else EmeraldVelvet
+
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 108.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 126.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (bookings.isEmpty()) {
@@ -781,12 +978,12 @@ private fun BookingHistoryContent(
                     BookingStatus.PENDING,
                     BookingStatus.APPROVED,
                     BookingStatus.PAYMENT_PENDING
-                ) && payStatus != PaymentStatus.PAID
+                ) && payStatus != PaymentStatus.PAID && payStatus != PaymentStatus.REFUND_REQUESTED
                 val canPay = status in listOf(
                     BookingStatus.PENDING,
                     BookingStatus.APPROVED,
                     BookingStatus.PAYMENT_PENDING
-                ) && payStatus != PaymentStatus.PAID
+                ) && payStatus != PaymentStatus.PAID && payStatus != PaymentStatus.REFUND_REQUESTED
 
                 LiquidGlassCard(
                     onClick = { onViewDetails(booking) },
@@ -813,7 +1010,7 @@ private fun BookingHistoryContent(
                         Text(
                             text = "${booking.categoryName} • ${booking.packageName}",
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimaryLight
+                            color = MaterialTheme.colorScheme.onSurface
                         )
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -822,17 +1019,17 @@ private fun BookingHistoryContent(
                             Text(
                                 text = "${booking.eventDate} • ${booking.eventTime}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondaryLight
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = TextSecondaryLight, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 text = booking.location,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondaryLight,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -847,12 +1044,11 @@ private fun BookingHistoryContent(
                                 text = BengaliFormatters.formatTaka(booking.totalAmount),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = ChampagneBright
+                                color = accentColor
                             )
-                            Text(
+                            StatusPillBadge(
                                 text = BengaliFormatters.paymentStatusLabel(payStatus),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (payStatus == PaymentStatus.PAID) StatusSuccess else TextSecondaryLight
+                                color = BengaliFormatters.paymentStatusColor(payStatus)
                             )
                         }
 
@@ -871,9 +1067,14 @@ private fun BookingHistoryContent(
                             if (payStatus == PaymentStatus.PAID) {
                                 LiquidPrimaryButton(
                                     text = "ডিজিটাল রসিদ",
-                                    icon = Icons.Rounded.ReceiptLong,
+                                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                                     onClick = { onReceiptClick(booking) },
                                     modifier = Modifier.weight(1f)
+                                )
+                                LiquidSecondaryButton(
+                                    text = "রিফান্ড",
+                                    icon = Icons.Rounded.CurrencyExchange,
+                                    onClick = { onRefundClick(booking) }
                                 )
                             }
                             if (canCancel) {
@@ -885,6 +1086,16 @@ private fun BookingHistoryContent(
                             }
                         }
                     }
+                }
+            }
+
+            if (bookings.size >= 20) {
+                item {
+                    LiquidSecondaryButton(
+                        text = "আরও বুকিং দেখুন",
+                        onClick = onLoadMore,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -899,7 +1110,7 @@ private fun OptionChipSelector(
     onSelect: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = label, style = MaterialTheme.typography.labelLarge, color = TextSecondaryLight)
+        Text(text = label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(options) { opt ->
                 FilterChip(
@@ -922,26 +1133,26 @@ private fun DetailLine(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = TextSecondaryLight)
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
-            color = TextPrimaryLight
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
 
 @Composable
 fun bookingFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = EmeraldDeepest.copy(alpha = 0.5f),
-    unfocusedContainerColor = EmeraldDeepest.copy(alpha = 0.4f),
+    focusedContainerColor = if (LocalSwopnoDarkTheme.current) EmeraldDeepest.copy(alpha = 0.5f) else Color.White,
+    unfocusedContainerColor = if (LocalSwopnoDarkTheme.current) EmeraldDeepest.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.9f),
     focusedBorderColor = ChampagneGold,
     unfocusedBorderColor = GlassBorderLight.copy(alpha = 0.45f),
-    focusedTextColor = TextPrimaryLight,
-    unfocusedTextColor = TextPrimaryLight,
-    focusedLabelColor = ChampagneBright,
-    unfocusedLabelColor = TextSecondaryLight,
-    cursorColor = ChampagneBright
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    focusedLabelColor = if (LocalSwopnoDarkTheme.current) ChampagneBright else EmeraldVelvet,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    cursorColor = ChampagneGold
 )

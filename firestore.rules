@@ -123,6 +123,20 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidBanner(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 400 &&
+             data.badgeText is string && data.badgeText.size() >= 1 && data.badgeText.size() <= 60 &&
+             data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 500 &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 800)) &&
+             (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() <= 128)) &&
+             (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 40)) &&
+             data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 1000 &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     function isValidBooking(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
@@ -145,8 +159,10 @@ service cloud.firestore {
              (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 40)) &&
              (!('discountAmount' in data) || (data.discountAmount is int && data.discountAmount >= 0 && data.discountAmount <= 50000000)) &&
              data.status in ['PENDING', 'APPROVED', 'PAYMENT_PENDING', 'PAID', 'COMPLETED', 'CANCELLED'] &&
-             data.paymentStatus in ['UNPAID', 'PENDING', 'PAID', 'FAILED', 'CANCELLED'] &&
+             data.paymentStatus in ['UNPAID', 'PENDING', 'PAID', 'FAILED', 'CANCELLED', 'REFUND_REQUESTED', 'REFUNDED'] &&
              (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() <= 500)) &&
+             (!('refundStatus' in data) || data.refundStatus in ['NONE', 'REFUND_REQUESTED', 'REFUNDED', 'REFUND_REJECTED']) &&
+             (!('refundReason' in data) || (data.refundReason is string && data.refundReason.size() <= 500)) &&
              (!('receiptNumber' in data) || (data.receiptNumber is string && data.receiptNumber.size() <= 100)) &&
              (!('transactionId' in data) || (data.transactionId is string && data.transactionId.size() <= 120)) &&
              (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 80)) &&
@@ -162,11 +178,12 @@ service cloud.firestore {
              data.gateway == 'SSLCOMMERZ' &&
              data.channel is string && data.channel.size() >= 1 && data.channel.size() <= 80 &&
              data.transactionId is string && data.transactionId.size() >= 1 && data.transactionId.size() <= 120 &&
-             data.status in ['INITIATED', 'VALIDATED', 'PAID', 'FAILED', 'CANCELLED'] &&
+             data.status in ['INITIATED', 'VALIDATED', 'PAID', 'FAILED', 'CANCELLED', 'REFUND_REQUESTED', 'REFUNDED'] &&
              data.sandboxMode is bool &&
              (!('validationId' in data) || (data.validationId is string && data.validationId.size() <= 120)) &&
              (!('gatewayMessage' in data) || (data.gatewayMessage is string && data.gatewayMessage.size() <= 400)) &&
              (!('receiptNumber' in data) || (data.receiptNumber is string && data.receiptNumber.size() <= 100)) &&
+             (!('refundReason' in data) || (data.refundReason is string && data.refundReason.size() <= 500)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -318,6 +335,25 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(offerId);
     }
 
+    match /banners/{bannerId} {
+      allow get: if isSignedIn() && isValidId(bannerId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.active == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(bannerId) &&
+                       isValidBanner(incoming()) &&
+                       incoming().keys().hasAll(['title', 'subtitle', 'badgeText', 'imageKey', 'displayOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'subtitle', 'badgeText', 'imageKey', 'imageUrl', 'categoryId', 'promoCode', 'displayOrder', 'active', 'createdAt', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+                       isValidId(bannerId) &&
+                       isValidBanner(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'badgeText', 'imageKey', 'imageUrl', 'categoryId', 'promoCode', 'displayOrder', 'active', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
+
     match /bookings/{bookingId} {
       allow get: if isSignedIn() && isValidId(bookingId) && (existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
@@ -329,7 +365,7 @@ service cloud.firestore {
                        incoming().status == 'PENDING' &&
                        incoming().paymentStatus == 'UNPAID' &&
                        incoming().keys().hasAll(['userId', 'userName', 'userEmail', 'categoryId', 'categoryName', 'packageId', 'packageName', 'eventDate', 'eventTime', 'location', 'guestCount', 'totalAmount', 'status', 'paymentStatus', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'userName', 'userEmail', 'userPhone', 'categoryId', 'categoryName', 'packageId', 'packageName', 'eventDate', 'eventTime', 'location', 'guestCount', 'totalAmount', 'decorationPreference', 'cateringPreference', 'photographyOption', 'lightingSoundOption', 'notes', 'promoCode', 'discountAmount', 'status', 'paymentStatus', 'cancelReason', 'receiptNumber', 'transactionId', 'paymentMethod', 'createdAt', 'updatedAt']);
+                       incoming().keys().hasOnly(['userId', 'userName', 'userEmail', 'userPhone', 'categoryId', 'categoryName', 'packageId', 'packageName', 'eventDate', 'eventTime', 'location', 'guestCount', 'totalAmount', 'decorationPreference', 'cateringPreference', 'photographyOption', 'lightingSoundOption', 'notes', 'promoCode', 'discountAmount', 'status', 'paymentStatus', 'cancelReason', 'refundStatus', 'refundReason', 'receiptNumber', 'transactionId', 'paymentMethod', 'createdAt', 'updatedAt']);
 
       allow update: if isSignedIn() &&
                        isValidId(bookingId) &&
@@ -347,7 +383,13 @@ service cloud.firestore {
                           existing().paymentStatus != 'PAID' &&
                           incoming().status == 'PAYMENT_PENDING' &&
                           incoming().paymentStatus == 'PENDING' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'transactionId', 'paymentMethod', 'updatedAt']))
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'transactionId', 'paymentMethod', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().paymentStatus == 'PAID' &&
+                          incoming().paymentStatus == 'REFUND_REQUESTED' &&
+                          incoming().refundStatus == 'REFUND_REQUESTED' &&
+                          incoming().status == existing().status &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'refundStatus', 'refundReason', 'updatedAt']))
                        );
 
       allow delete: if isAdmin() && isValidId(bookingId);
